@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { gridItemPixelWidth, homeGridColumns } from '../../utils/responsiveLayout';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
@@ -87,17 +88,14 @@ function HomeSkeleton() {
 
 const HOME_GRID_PAD = 16;
 const HOME_GRID_GAP = 8;
-const HOME_GRID_COLS = 3;
 
 export default function HomeScreen() {
   const navH = useBottomNavHeight();
   const { width: screenW } = useWindowDimensions();
-  // Floor the share: on fractional-dp widths (e.g. 1280px @ density 3 → 426.667dp)
-  // an exact division rounds each card up to the next whole pixel, so the row
-  // overflows by ~1px and the last card wraps, leaving a hole in the grid.
-  const gridItemWidth = Math.floor(
-    (screenW - HOME_GRID_PAD * 2 - HOME_GRID_GAP * (HOME_GRID_COLS - 1)) / HOME_GRID_COLS,
-  );
+  const homeCols = homeGridColumns(screenW);
+  // Floor the share: on fractional-dp widths an exact division rounds each card
+  // up to the next whole pixel, so the row overflows and the last card wraps.
+  const gridItemWidth = gridItemPixelWidth(screenW, homeCols, HOME_GRID_PAD, HOME_GRID_GAP);
   const navigation = useNavigation<Nav>();
   const cart = useCart();
   const wishlist = useWishlist();
@@ -483,7 +481,7 @@ export default function HomeScreen() {
   ) : null;
 
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <LinearGradient colors={[colors.white, colors.white]} style={styles.headerWrap}>
         <View style={styles.headerRow}>
           <Pressable style={styles.locBtn} onPress={onLocation} hitSlop={6}>

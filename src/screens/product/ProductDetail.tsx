@@ -9,11 +9,11 @@ import {
   Share,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { clearStockAlert, isStockAlertSet, setStockAlert } from '../../utils/stockAlerts';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colors, fontFamily, radii, spacing } from '../../theme';
@@ -140,8 +140,12 @@ function getStock(p: ApiProduct): number | null {
 export default function ProductDetail() {
   const navigation = useNavigation<Nav>();
   const { params } = useRoute<PDPRoute>();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const layout = useResponsiveLayout();
+  const insets = layout.insets;
+  const width = layout.contentMaxWidth ? Math.min(layout.width, layout.contentMaxWidth) : layout.width;
+  const sheetStyle = layout.contentMaxWidth
+    ? { maxWidth: layout.contentMaxWidth, width: '100%' as const, alignSelf: 'center' as const }
+    : null;
   const { quantityOf, addToCart, incrementItem, decrementItem } = useCart();
   const { isWished, toggleWish } = useWishlist();
   const { selectedAddress } = useAddress();
@@ -228,7 +232,7 @@ export default function ProductDetail() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.plainHeader}>
           <Pressable onPress={() => navigation.goBack()} style={styles.glassBtn} hitSlop={8}>
             <Icon name="chevronLeft" size={19} color={colors.text} strokeWidth={2.2} />
@@ -241,7 +245,7 @@ export default function ProductDetail() {
 
   if (error || !product) {
     return (
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.plainHeader}>
           <Pressable onPress={() => navigation.goBack()} style={styles.glassBtn} hitSlop={8}>
             <Icon name="chevronLeft" size={19} color={colors.text} strokeWidth={2.2} />
@@ -320,7 +324,8 @@ export default function ProductDetail() {
   };
 
   return (
-    <View style={styles.root} testID="product-detail">
+    <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]} testID="product-detail">
+      <View style={[styles.sheet, sheetStyle]}>
       {/* Scroll-reactive floating header — transparent over the gallery,
           frosted white with the product name once past the fold. */}
       <View style={[styles.navWrap, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
@@ -682,6 +687,7 @@ export default function ProductDetail() {
           )}
         </View>
       </View>
+      </View>
 
       <ImageZoomModal visible={zoomOpen} uri={gallery[imgIndex] || ''} onClose={() => setZoomOpen(false)} />
     </View>
@@ -690,6 +696,7 @@ export default function ProductDetail() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  sheet: { flex: 1, width: '100%' },
   plainHeader: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8 },
 
   navWrap: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, paddingBottom: 8 },

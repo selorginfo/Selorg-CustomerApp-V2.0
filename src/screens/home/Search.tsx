@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,6 +13,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { mmkvStorage } from '../../lib/storage';
+import { productGridColumns, spacedGridItemWidth } from '../../utils/responsiveLayout';
 import { showToast } from '../../utils/toast';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -71,6 +72,8 @@ export default function SearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Search'>>();
   const cart = useCart();
   const wishlist = useWishlist();
+  const { width } = useWindowDimensions();
+  const gridItemStyle = { width: spacedGridItemWidth(productGridColumns(width)) };
 
   const [query, setQuery] = useState(route.params?.q || '');
   const [results, setResults] = useState<Product[] | null>(null);
@@ -177,7 +180,7 @@ export default function SearchScreen() {
   };
 
   const renderCard = (p: Product) => (
-    <View key={p.id} style={styles.gridItem}>
+    <View key={p.id} style={[styles.gridItem, gridItemStyle]}>
       <ProductCard
         product={p}
         quantity={cart.quantityOf(p.id)}

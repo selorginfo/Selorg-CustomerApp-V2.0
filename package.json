@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "android": "node scripts/run-android.js",
-    "ios": "react-native run-ios",
+    "ios": "react-native run-ios --port 8082",
     "lint": "eslint .",
     "env:dev": "node -e \"require('fs').copyFileSync('.env.development','.env')\"",
     "env:prod": "node -e \"require('fs').copyFileSync('.env.production','.env')\"",

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { RouteProp } from '@react-navigation/native';
 import {
   AppState,
-  Dimensions,
   Image,
   ImageSourcePropType,
   Linking,
@@ -10,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import { mmkvStorage } from '../../lib/storage';
 import DeliveredCelebration from '../../components/DeliveredCelebration';
 import { RootStackParamList } from '../../navigation/types';
+import { mapBandHeight } from '../../utils/responsiveLayout';
 
 const STEP_ORDER = ['pending', 'confirmed', 'getting-packed', 'on-the-way', 'arrived', 'delivered'];
 /** The design's timeline starts at `confirmed` — "pending" is folded into placement. */
@@ -43,8 +44,6 @@ const STEP_LABELS: Record<string, string> = {
   delivered: 'Delivered to your address',
 };
 
-const MAP_HEIGHT = Math.min(340, Math.round(Dimensions.get('window').height * 0.38));
-
 function toCoord(point?: { latitude?: number; longitude?: number } | null): MapCoord | null {
   if (!point) return null;
   const next = { latitude: Number(point.latitude), longitude: Number(point.longitude) };
@@ -54,6 +53,8 @@ function toCoord(point?: { latitude?: number; longitude?: number } | null): MapC
 export default function Tracking() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const mapHeight = mapBandHeight(windowHeight);
   const route = useRoute<RouteProp<RootStackParamList, 'Tracking'>>();
   const { activeOrder, orders, canCancel, openTracking, rateOrder } = useOrders();
   const { chatWithRider, newTicket } = useSupport();
@@ -284,7 +285,7 @@ export default function Tracking() {
   return (
     <View style={styles.root}>
       <LiveTrackingMap
-        height={MAP_HEIGHT}
+        height={mapHeight}
         destination={destination}
         store={store}
         rider={riderGps}

@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
 import { KeyboardAvoidingView, StyleSheet, View, ViewStyle } from 'react-native';
 import { SafeAreaView, Edge } from 'react-native-safe-area-context';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 interface Props {
   children: ReactNode;
@@ -21,6 +22,12 @@ interface Props {
   keyboardAvoiding?: boolean;
   /** Extra offset when a fixed header sits above the avoided area. */
   keyboardVerticalOffset?: number;
+  /**
+   * On tablets, center a readable column instead of stretching the phone layout.
+   * Home is full-bleed and does not use this container. Set false for a screen
+   * that must paint edge to edge (maps, galleries).
+   */
+  readable?: boolean;
 }
 
 export default function ScreenContainer({
@@ -30,20 +37,31 @@ export default function ScreenContainer({
   background = '#FFFFFF',
   keyboardAvoiding = true,
   keyboardVerticalOffset = 0,
+  readable = true,
 }: Props) {
+  const { contentMaxWidth, isTablet, insets } = useResponsiveLayout();
+  const padLeft = edges.includes('left') ? 0 : insets.left;
+  const padRight = edges.includes('right') ? 0 : insets.right;
+  const column: ViewStyle =
+    readable && isTablet && contentMaxWidth
+      ? { flex: 1, width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' }
+      : styles.flex;
+
   return (
     <SafeAreaView edges={edges} style={[styles.flex, { backgroundColor: background }, style]}>
-      {keyboardAvoiding ? (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior="padding"
-          keyboardVerticalOffset={keyboardVerticalOffset}
-        >
-          {children}
-        </KeyboardAvoidingView>
-      ) : (
-        <View style={styles.flex}>{children}</View>
-      )}
+      <View style={[styles.flex, padLeft || padRight ? { paddingLeft: padLeft, paddingRight: padRight } : null]}>
+        {keyboardAvoiding ? (
+          <KeyboardAvoidingView
+            style={column}
+            behavior="padding"
+            keyboardVerticalOffset={keyboardVerticalOffset}
+          >
+            {children}
+          </KeyboardAvoidingView>
+        ) : (
+          <View style={column}>{children}</View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }

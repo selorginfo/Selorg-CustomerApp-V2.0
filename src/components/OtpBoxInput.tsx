@@ -5,9 +5,11 @@ import {
   Text,
   TextInput,
   TextInputKeyPressEventData,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { colors, fontFamily, radii } from '../theme';
+import { otpCellMetrics } from '../utils/responsiveLayout';
 
 interface Props {
   length?: number;
@@ -23,6 +25,8 @@ interface Props {
  * accepts digit "0" via paste/autofill/`adb input text`.
  */
 export default function OtpBoxInput({ length = 4, value, onChange, error, autoFocus }: Props) {
+  const { width: windowWidth } = useWindowDimensions();
+  const cell = otpCellMetrics(windowWidth, length);
   const inputRef = useRef<TextInput | null>(null);
   const [focused, setFocused] = useState(false);
   const digits = Array.from({ length }, (_, i) => (value[i] != null && value[i] !== undefined ? value[i] : ''));
@@ -60,6 +64,7 @@ export default function OtpBoxInput({ length = 4, value, onChange, error, autoFo
               accessibilityLabel={`OTP digit ${i + 1}`}
               style={[
                 styles.cell,
+                { width: cell.width, height: cell.height },
                 {
                   borderColor: error
                     ? colors.danger

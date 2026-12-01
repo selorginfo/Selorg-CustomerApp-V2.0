@@ -5,13 +5,11 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
-  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openNotificationTarget } from '../utils/notificationRoute';
-
-const SCREEN_W = Dimensions.get('window').width;
 
 const BANNER_OFFSCREEN = -200;
 // Auto-dismiss after 6 s when no timer; keep visible while timer is running
@@ -37,6 +35,7 @@ interface Props {
 
 export default function InAppNotificationBanner({ notification, onDismiss }: Props) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const translateY = useRef(new Animated.Value(BANNER_OFFSCREEN)).current;
   const progressAnim = useRef(new Animated.Value(1)).current;
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,7 +147,7 @@ export default function InAppNotificationBanner({ notification, onDismiss }: Pro
 
   const progressBarWidth = progressAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, SCREEN_W - 32], // banner has left/right 16 margin
+    outputRange: [0, Math.max(0, windowWidth - 32)],
   });
 
   return (

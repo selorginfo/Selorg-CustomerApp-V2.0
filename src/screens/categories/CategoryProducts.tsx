@@ -4,6 +4,7 @@ import { usePager } from '../../utils/usePager';
 
 const CATEGORY_PAGE = 40;
 import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { productGridColumns, spacedGridItemWidth } from '../../utils/responsiveLayout';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
@@ -62,6 +63,7 @@ export default function CategoryProductsScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'CategoryProducts'>>();
   const { categoryId, sub: initialSub } = route.params;
   const { width } = useWindowDimensions();
+  const gridItemStyle = { width: spacedGridItemWidth(productGridColumns(width)) };
   const cart = useCart();
   const wishlist = useWishlist();
 
@@ -272,7 +274,7 @@ export default function CategoryProductsScreen() {
       >
         <View style={styles.mediaWrap}>{mediaHeader}</View>
         {list.map(p => (
-          <View key={p.id} style={styles.gridItem}>
+          <View key={p.id} style={[styles.gridItem, gridItemStyle]}>
             <ProductCard
               product={p}
               quantity={cart.quantityOf(p.id)}

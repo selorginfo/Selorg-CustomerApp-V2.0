@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Header, Icon, PrimaryButton, ProductCard, ScreenContainer, StateView, SkeletonGrid } from '../../components';
@@ -11,6 +11,7 @@ import { resolveListingStock, sectionKeyToCollectionSlug } from '../../utils/cat
 import type { RootStackParamList } from '../../navigation/types';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
+import { productGridColumns, spacedGridItemWidth } from '../../utils/responsiveLayout';
 import {
   applyProductFilters,
   countActiveFilters,
@@ -71,6 +72,8 @@ export default function CollectionScreen() {
   const { collectionKey, title: routeTitle } = route.params;
   const cart = useCart();
   const wishlist = useWishlist();
+  const { width } = useWindowDimensions();
+  const gridItemStyle = { width: spacedGridItemWidth(productGridColumns(width)) };
 
   const [rawProducts, setRawProducts] = useState<ReturnType<typeof toProductCard>[]>([]);
   const [title, setTitle] = useState(routeTitle || 'Products');
@@ -188,7 +191,7 @@ export default function CollectionScreen() {
       ) : (
         <ScrollView style={styles.gridScroll} contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
           {list.map(p => (
-            <View key={p.id} style={styles.gridItem}>
+            <View key={p.id} style={[styles.gridItem, gridItemStyle]}>
               <ProductCard
                 product={p}
                 quantity={cart.quantityOf(p.id)}
