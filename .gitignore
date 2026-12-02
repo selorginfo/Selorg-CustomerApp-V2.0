@@ -21,6 +21,7 @@ DerivedData
 *.ipa
 *.xcuserstate
 **/.xcode.env.local
+ios/Selorg/Secrets.xcconfig
 
 # Android/IntelliJ
 #
@@ -162,3 +163,7 @@ android/.cxx/
 android/app/.cxx/
 **/.cxx/
 **/.cmake/
+**/.cxx/
+**/.externalNativeBuild/
+**/build/
+**/.gradle/

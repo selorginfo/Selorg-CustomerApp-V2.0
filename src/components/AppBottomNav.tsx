@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { colors, fontFamily } from '../theme';
 import { useCart } from '../context/CartContext';
 import type { IconName } from './Icon';
 import AnimatedIcon from './AnimatedIcon';
+import { tabBarMaxWidth } from '../utils/responsiveLayout';
 
 export type AppTabKey = 'home' | 'category' | 'cart' | 'order' | 'profile';
 
@@ -127,12 +128,15 @@ function NavBody({
 }) {
   const { totalItems } = useCart();
   const cartActive = active === 'cart';
+  const { width } = useWindowDimensions();
+  const maxWidth = tabBarMaxWidth(width);
 
   return (
     <View
       style={[styles.wrap, { paddingBottom: Math.max(bottomPad, MIN_BOTTOM_GAP) }]}
       pointerEvents="box-none"
     >
+      <View style={[styles.cluster, maxWidth ? { maxWidth, alignSelf: 'center' } : null]} pointerEvents="box-none">
       <CartFab onPress={() => onPress('cart')} count={totalItems} active={cartActive} />
       <View style={styles.bar}>
         <View style={styles.side}>
@@ -147,6 +151,7 @@ function NavBody({
             <TabButton key={tab.key} tab={tab} active={active === tab.key} onPress={() => onPress(tab.key)} />
           ))}
         </View>
+      </View>
       </View>
     </View>
   );
@@ -198,6 +203,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 16,
     paddingTop: FAB_OVERHANG,
+  },
+  cluster: {
+    width: '100%',
   },
   bar: {
     flexDirection: 'row',

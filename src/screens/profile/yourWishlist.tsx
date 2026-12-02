@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Header, ProductCard, ScreenContainer, StateView, SkeletonGrid } from '../../components';
@@ -11,6 +11,7 @@ import { resolveListingStock } from '../../utils/catalogMappers';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import type { RootStackParamList } from '../../navigation/types';
+import { gappedGridItemWidth, productGridColumns } from '../../utils/responsiveLayout';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -41,6 +42,8 @@ export default function YourWishlistScreen() {
   const navigation = useNavigation<Nav>();
   const cart = useCart();
   const { wishlist, toggleWish } = useWishlist();
+  const { width } = useWindowDimensions();
+  const gridItemStyle = { width: gappedGridItemWidth(productGridColumns(width)) };
 
   const [products, setProducts] = useState<ReturnType<typeof toProductCard>[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,7 +81,7 @@ export default function YourWishlistScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.grid}>
             {products.map(p => (
-              <View key={p.id} style={styles.gridItem}>
+              <View key={p.id} style={[styles.gridItem, gridItemStyle]}>
                 <ProductCard
                   product={p}
                   quantity={cart.quantityOf(p.id)}

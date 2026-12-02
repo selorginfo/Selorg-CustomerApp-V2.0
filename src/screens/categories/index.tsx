@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Header, Icon, ScreenContainer, SearchBar, StateView, Skeleton, useBottomNavHeight } from '../../components';
@@ -7,6 +7,7 @@ import { colors, fontFamily, radii } from '../../theme';
 import { catalogApi } from '../../services/catalog.service';
 import type { ApiCategory } from '../../services/catalog.service';
 import type { RootStackParamList } from '../../navigation/types';
+import { categoryTileWidth } from '../../utils/responsiveLayout';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -14,6 +15,8 @@ export default function CategoriesScreen() {
   // The floating nav overlays the screen, so pad content out from under it.
   const navH = useBottomNavHeight();
   const navigation = useNavigation<Nav>();
+  const { width } = useWindowDimensions();
+  const tileWidth = { width: categoryTileWidth(width) };
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -126,7 +129,7 @@ export default function CategoriesScreen() {
               </View>
               <View style={styles.skSubs}>
                 {Array.from({ length: 4 }).map((__, j) => (
-                  <View key={j} style={styles.skSub}>
+                  <View key={j} style={[styles.skSub, tileWidth]}>
                     <Skeleton width="100%" aspectRatio={1} radius={999} />
                     <Skeleton width="70%" height={10} radius={5} style={{ marginTop: 8, alignSelf: 'center' }} />
                   </View>
@@ -208,7 +211,7 @@ export default function CategoriesScreen() {
                     {subs.map(sub => (
                       <Pressable
                         key={sub.id}
-                        style={styles.subTile}
+                        style={[styles.subTile, tileWidth]}
                         testID={`subcategory-${sub.slug}`}
                         accessibilityLabel={sub.name}
                         onPress={() =>

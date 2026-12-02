@@ -33,7 +33,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       launchOptions: launchOptions
     )
 
-    GMSServices.provideAPIKey("AIzaSyAa8QYUOOYJ8QHNxUe3_R3PwxRBRVE51ZY")
+    if let mapsKey = Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String, !mapsKey.isEmpty {
+      GMSServices.provideAPIKey(mapsKey)
+    }
 
     return true
   }
@@ -46,7 +48,28 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+    // Rider Metro is :8081, picker is :8083, HSD is :8084.
+    // This binary is a different RN version and must load customer Metro on :8082.
+    let settings = RCTBundleURLProvider.sharedSettings()
+    let stored = settings.jsLocation ?? ""
+    let host: String
+    if !stored.isEmpty {
+      host = String(stored.split(separator: ":").first ?? "localhost")
+    } else if let ipPath = Bundle.main.path(forResource: "ip", ofType: "txt"),
+              let ip = try? String(contentsOfFile: ipPath, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !ip.isEmpty {
+      host = ip
+    } else {
+      host = "localhost"
+    }
+    return RCTBundleURLProvider.jsBundleURL(
+      forBundleRoot: "index",
+      packagerHost: "\(host):8082",
+      enableDev: true,
+      enableMinification: false,
+      inlineSourceMap: false
+    )
 #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif

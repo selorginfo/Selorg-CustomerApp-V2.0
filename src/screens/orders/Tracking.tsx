@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { RouteProp } from '@react-navigation/native';
 import {
-  Dimensions,
+  AppState,
   Image,
   ImageSourcePropType,
   Linking,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +30,7 @@ import { getErrorMessage } from '../../utils/apiError';
 import { mmkvStorage } from '../../lib/storage';
 import DeliveredCelebration from '../../components/DeliveredCelebration';
 import { RootStackParamList } from '../../navigation/types';
+import { mapBandHeight } from '../../utils/responsiveLayout';
 
 const STEP_ORDER = ['pending', 'confirmed', 'getting-packed', 'on-the-way', 'arrived', 'delivered'];
 /** The design's timeline starts at `confirmed` — "pending" is folded into placement. */
@@ -42,8 +44,6 @@ const STEP_LABELS: Record<string, string> = {
   delivered: 'Delivered to your address',
 };
 
-const MAP_HEIGHT = Math.min(340, Math.round(Dimensions.get('window').height * 0.38));
-
 function toCoord(point?: { latitude?: number; longitude?: number } | null): MapCoord | null {
   if (!point) return null;
   const next = { latitude: Number(point.latitude), longitude: Number(point.longitude) };
@@ -53,6 +53,8 @@ function toCoord(point?: { latitude?: number; longitude?: number } | null): MapC
 export default function Tracking() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const mapHeight = mapBandHeight(windowHeight);
   const route = useRoute<RouteProp<RootStackParamList, 'Tracking'>>();
   const { activeOrder, orders, canCancel, openTracking, rateOrder } = useOrders();
   const { chatWithRider, newTicket } = useSupport();
@@ -160,12 +162,24 @@ export default function Tracking() {
     });
   }, [orderId, loadTracked, applyTracking]);
 
-  // Celebrate the moment an order reads as delivered — including the first time
-  // it is opened after being delivered in the background. The storage key makes
-  // it one-shot per order so revisiting tracking does not replay it. This sits
-  // above the early return below: hooks must run on every render.
   const isDelivered = tracked?.status === 'delivered';
   const isLive = !!tracked && tracked.status !== 'delivered' && tracked.status !== 'cancelled';
+
+  useEffect(() => {
+    if (!orderId || !isLive) return undefined;
+    const refresh = () => {
+      loadTracked().catch(() => {});
+      ordersApi.getTracking(orderId).then(applyTracking).catch(() => {});
+    };
+    const timer = setInterval(refresh, 25_000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [orderId, isLive, loadTracked, applyTracking]);
 
   // ETA counts down once a second instead of sitting on a static "mm:00".
   useEffect(() => {
@@ -271,7 +285,7 @@ export default function Tracking() {
   return (
     <View style={styles.root}>
       <LiveTrackingMap
-        height={MAP_HEIGHT}
+        height={mapHeight}
         destination={destination}
         store={store}
         rider={riderGps}

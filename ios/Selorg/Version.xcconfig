@@ -1,0 +1,12 @@
+// Single source of truth for the iOS App Store version.
+// Info.plist maps these to CFBundleShortVersionString and CFBundleVersion.
+// Debug.xcconfig and Release.xcconfig include this file, and the Xcode target
+// does not override either value.
+//
+// MARKETING_VERSION is the user-facing version (CFBundleShortVersionString).
+// 1.0.0 and 1.0.1 are closed trains. 1.0.2 is the next open version.
+// CURRENT_PROJECT_VERSION is the build number (CFBundleVersion).
+// Increment it for every upload.
+
+MARKETING_VERSION = 1.0.2
+CURRENT_PROJECT_VERSION = 4
