@@ -163,3 +163,7 @@ android/.cxx/
 android/app/.cxx/
 **/.cxx/
 **/.cmake/
+**/.cxx/
+**/.externalNativeBuild/
+**/build/
+**/.gradle/
