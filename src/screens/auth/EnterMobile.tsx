@@ -164,6 +164,9 @@ export default function EnterMobileScreen() {
         method === 'email' ? { email: email.trim() } : { phone: phone.trim() };
       const res = await sendOtp(identifier, signup ? 'signup' : 'login', method);
       if (res.success) {
+        if (res.message) {
+          showToast(res.message, 'err');
+        }
         navigation.navigate('Otp');
       } else if (res.code === 'USER_NOT_FOUND') {
         // No account yet — bounce them into the Sign Up tab.

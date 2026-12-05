@@ -227,6 +227,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setOtpSession({ phone, email, mode, channel, sessionId: res.sessionId, otpLength: res.otpLength });
         setOtpAttemptsLeft(MAX_OTP_ATTEMPTS);
         startCooldown(res.resendCooldownSeconds ?? 30);
+        // Email path: keep session (OTP may be in server logs in non-prod) but
+        // surface provider failure so the UI does not silently look successful.
+        if (preferredChannel === 'email' && res.deliveryStatus === 'failed') {
+          return {
+            success: true,
+            message:
+              res.devNote ||
+              'Email delivery failed. If testing locally, use the OTP from the server log.',
+          };
+        }
         return { success: true };
       } catch (e: unknown) {
         const code = errCode(e);

@@ -19,6 +19,7 @@ export interface SendOtpResult {
   channel: string;
   resendCooldownSeconds: number;
   otpLength?: number;
+  deliveryStatus?: 'sent' | 'failed' | 'pending';
   devNote?: string;
 }
 
