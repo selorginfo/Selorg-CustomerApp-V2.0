@@ -7,6 +7,10 @@ import { colors, fontFamily, spacing } from '../../theme';
 import type { RootStackParamList } from '../../navigation/types';
 import { probeConnectivity } from '../../utils/connectivity';
 import { showToast } from '../../utils/toast';
+import {
+  readPendingOnlinePayment,
+  shouldResumePaymentAfterRelaunch,
+} from '../../utils/pendingOnlinePayment';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -24,8 +28,24 @@ export default function NoInternetScreen() {
       showToast('Still offline. Check Wi-Fi or mobile data.', 'err');
       return;
     }
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.reset({ index: 0, routes: [{ name: 'Splash' }] });
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+      return;
+    }
+    const pending = readPendingOnlinePayment();
+    if (shouldResumePaymentAfterRelaunch(pending)) {
+      navigation.reset({
+        index: 0,
+        routes: [
+          {
+            name: 'Payment',
+            params: { method: 'online', orderId: pending.orderId, resumeVerification: true },
+          },
+        ],
+      });
+      return;
+    }
+    navigation.reset({ index: 0, routes: [{ name: 'Splash' }] });
   };
 
   return (

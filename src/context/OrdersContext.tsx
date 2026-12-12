@@ -41,6 +41,12 @@ import {
   type GatewayDismissAction,
 } from '../utils/worldline';
 import { watchWorldlineStatus } from '../utils/worldlineStatusWatch';
+import {
+  clearPendingOnlinePayment,
+  readPendingOnlinePayment,
+  savePendingOnlinePayment,
+  shouldResumePaymentAfterRelaunch,
+} from '../utils/pendingOnlinePayment';
 
 export type PayMethod = 'online' | 'cod' | 'wallet';
 
@@ -264,15 +270,33 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // arrive after another login are ignored.
   useEffect(() => {
     accountRef.current = userId;
-    unpaidOnlineOrderRef.current = null;
     placeIdempotencyKeyRef.current = null;
     placeSignatureRef.current = null;
     setFailedMethod(null);
-    setPayState('idle');
     setPayError('');
     setOrders([]);
     setActiveOrder(null);
-    if (!userId) return;
+    if (!userId) {
+      // Logout must not resume the previous account's Paynimo attempt.
+      unpaidOnlineOrderRef.current = null;
+      clearPendingOnlinePayment();
+      setGatewaySessionPayload(null);
+      setPendingGatewayOrderId(null);
+      setPendingGatewayTxnId(null);
+      setPayState('idle');
+      return;
+    }
+    // Cold start after Pay Online destroyed this activity. Keep the same order
+    // id so Splash can verify it and a retry cannot create a second order.
+    const pending = readPendingOnlinePayment();
+    unpaidOnlineOrderRef.current = pending
+      ? { id: pending.orderId, signature: pending.signature }
+      : null;
+    if (pending && shouldResumePaymentAfterRelaunch(pending)) {
+      setPendingGatewayOrderId(pending.orderId);
+      setPendingGatewayTxnId(pending.txnId);
+    }
+    setPayState('idle');
     loadOrders();
     refreshActiveOrder();
   }, [userId, loadOrders, refreshActiveOrder]);
@@ -417,6 +441,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           }
           if (decision === 'already_paid') {
             unpaidOnlineOrderRef.current = null;
+            clearPendingOnlinePayment();
             clearGatewayUi();
             try {
               const existing = toLocalOrder(await ordersApi.getOrder(staleOnline.id));
@@ -457,6 +482,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           await ordersApi.cancelOrder(staleOnline.id, 'Switched to another payment method').catch(() => {});
           unpaidOnlineOrderRef.current = null;
           placeIdempotencyKeyRef.current = null;
+          clearPendingOnlinePayment();
           clearGatewayUi();
         } else {
           clearGatewayUi();
@@ -524,6 +550,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               const paidOrder = { ...reusable, paymentStatus: 'paid' as const };
               setOrders(current => [paidOrder, ...current.filter(o => o.id !== paidOrder.id)]);
               setActiveOrder(paidOrder);
+              clearPendingOnlinePayment();
               setPayState('success');
               void cart.clearCart();
               return { success: true, order: paidOrder };
@@ -541,6 +568,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             setPendingGatewayTxnId(session.txnId || null);
             setGatewaySessionPayload(session.sessionPayload as Record<string, unknown>);
             setActiveOrder(reusable);
+            savePendingOnlinePayment({
+              orderId: reusable.id,
+              txnId: session.txnId || null,
+              signature,
+              phase: 'awaiting_gateway',
+            });
             setPayState('awaiting_gateway');
             return {
               success: true,
@@ -638,6 +671,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setPendingGatewayTxnId(session.txnId || null);
           setGatewaySessionPayload(session.sessionPayload as Record<string, unknown>);
           setActiveOrder(order);
+          savePendingOnlinePayment({
+            orderId: order.id,
+            txnId: session.txnId || null,
+            signature,
+            phase: 'awaiting_gateway',
+          });
           setPayState('awaiting_gateway');
           return {
             success: true,
@@ -651,6 +690,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
         setOrders(prev => [order, ...prev]);
         setActiveOrder(order);
+        clearPendingOnlinePayment();
         setPayState('success');
         void cart.clearCart();
         return { success: true, order };
@@ -692,6 +732,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
         if (existing.paymentStatus === 'paid' || existing.paymentStatus === 'cod_pending') {
           setActiveOrder(existing);
+          clearPendingOnlinePayment();
           setPayState('success');
           return { success: true, order: existing };
         }
@@ -708,6 +749,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         setPendingGatewayTxnId(session.txnId || null);
         setGatewaySessionPayload(session.sessionPayload as Record<string, unknown>);
         setActiveOrder(existing);
+        savePendingOnlinePayment({
+          orderId: existing.id,
+          txnId: session.txnId || null,
+          signature: `resume:${existing.id}`,
+          phase: 'awaiting_gateway',
+        });
         setPayState('awaiting_gateway');
         return {
           success: true,
@@ -734,6 +781,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         ? { ...order, paymentStatus: 'paid' as const }
         : ({ id: orderId, paymentStatus: 'paid' } as Order);
       unpaidOnlineOrderRef.current = null;
+      clearPendingOnlinePayment();
       setGatewaySessionPayload(null);
       setPendingGatewayOrderId(null);
       setPendingGatewayTxnId(null);
@@ -808,6 +856,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       // Keep the WebView mounted while we only poll status. Switching to
       // `processing` unmounts Paynimo and can cancel an in-flight bank return POST.
       if (submittingGateway) {
+        savePendingOnlinePayment({
+          orderId,
+          txnId: pendingGatewayTxnId,
+          signature: unpaidOnlineOrderRef.current?.signature || `resume:${orderId}`,
+          phase: 'verifying',
+        });
         setPayState('processing');
       }
       setPayError('');
@@ -885,6 +939,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           if (!unpaidOnlineOrderRef.current) {
             unpaidOnlineOrderRef.current = { id: orderId, signature: `resume:${orderId}` };
           }
+          savePendingOnlinePayment({
+            orderId,
+            txnId: gatewayTxnId || null,
+            signature: unpaidOnlineOrderRef.current.signature,
+            phase: 'verifying',
+          });
           setPayState('idle');
           setFailedMethod(null);
           setPayError('');
@@ -895,6 +955,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             order: retry?.order || order,
           };
         }
+        savePendingOnlinePayment({
+          orderId,
+          txnId: gatewayTxnId || null,
+          signature: unpaidOnlineOrderRef.current?.signature || `resume:${orderId}`,
+          phase: 'failed',
+        });
         setPayState('failed');
         setFailedMethod('online');
         const msg = bridgeHint || worldlineFailureMessage(watched.status);
@@ -907,6 +973,12 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (!unpaidOnlineOrderRef.current) {
           unpaidOnlineOrderRef.current = { id: orderId, signature: `resume:${orderId}` };
         }
+        savePendingOnlinePayment({
+          orderId,
+          txnId: pendingGatewayTxnId,
+          signature: unpaidOnlineOrderRef.current.signature,
+          phase: 'verifying',
+        });
         setPayState('idle');
         setPayError('');
         setFailedMethod(null);
@@ -960,11 +1032,25 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       if (action === 'abort') {
         unpaidOnlineOrderRef.current = null;
         placeIdempotencyKeyRef.current = null;
+        clearPendingOnlinePayment();
       } else if (action === 'hold' && orderId) {
         // Keep the unpaid attempt so status polling / retry can still settle a debit.
         if (!unpaidOnlineOrderRef.current) {
           unpaidOnlineOrderRef.current = { id: orderId, signature: `resume:${orderId}` };
         }
+        savePendingOnlinePayment({
+          orderId,
+          txnId,
+          signature: unpaidOnlineOrderRef.current.signature,
+          phase: 'verifying',
+        });
+      } else if (action === 'close_failed' && orderId) {
+        savePendingOnlinePayment({
+          orderId,
+          txnId,
+          signature: unpaidOnlineOrderRef.current?.signature || `resume:${orderId}`,
+          phase: 'failed',
+        });
       }
       if (action !== 'finish_paid') {
         setPayState('idle');

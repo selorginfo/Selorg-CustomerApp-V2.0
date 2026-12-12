@@ -37,6 +37,11 @@ export type RootStackParamList = {
         receiver?: { name?: string; phone?: string };
         /** Pay this unpaid online order instead of creating another one. */
         orderId?: string;
+        /**
+         * Activity was recreated during Pay Online. Verify the existing order.
+         * Do not open the gateway again.
+         */
+        resumeVerification?: boolean;
       }
     | undefined;
   OrderPlaced: {

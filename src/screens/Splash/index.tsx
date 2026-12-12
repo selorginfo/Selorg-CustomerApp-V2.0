@@ -8,6 +8,10 @@ import { Spinner } from '../../components';
 import { images } from '../../theme/images';
 import { useAuth } from '../../context/AuthContext';
 import { mmkvStorage } from '../../lib/storage';
+import {
+  readPendingOnlinePayment,
+  shouldResumePaymentAfterRelaunch,
+} from '../../utils/pendingOnlinePayment';
 
 export default function SplashScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -15,6 +19,10 @@ export default function SplashScreen() {
 
   useEffect(() => {
     if (isLoading) return;
+    const pendingPayment = isAuthenticated ? readPendingOnlinePayment() : null;
+    const resumePayment = shouldResumePaymentAfterRelaunch(pendingPayment);
+    // A recreated activity always mounts here. Skip the branded hold when a
+    // Pay Online attempt is still open so the shopper is not stuck on splash.
     const timer = setTimeout(() => {
       // Signed in but signup was interrupted — resume where it stopped.
       if (onboardingStep === 'profile') {
@@ -23,6 +31,14 @@ export default function SplashScreen() {
       }
       if (onboardingStep === 'location' && isAuthenticated) {
         navigation.replace('LocationPermission');
+        return;
+      }
+      if (resumePayment && pendingPayment) {
+        navigation.replace('Payment', {
+          method: 'online',
+          orderId: pendingPayment.orderId,
+          resumeVerification: true,
+        });
         return;
       }
       if (isAuthenticated) {
@@ -40,7 +56,7 @@ export default function SplashScreen() {
       } else {
         navigation.replace('Onboarding');
       }
-    }, 1200);
+    }, resumePayment ? 0 : 1200);
     return () => clearTimeout(timer);
   }, [isLoading, isAuthenticated, isGuest, onboardingStep, navigation]);
 

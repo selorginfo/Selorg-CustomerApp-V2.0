@@ -22,6 +22,7 @@ import {
 } from '../../utils/worldline';
 import { watchWorldlineStatus } from '../../utils/worldlineStatusWatch';
 import { onlineInterruptsMethod, resolvePayMethod } from '../../utils/paymentAttempt';
+import { markPendingOnlinePaymentFailed } from '../../utils/pendingOnlinePayment';
 import { useCart } from '../../context/CartContext';
 import { useOrders } from '../../context/OrdersContext';
 import type { PayMethod } from '../../context/OrdersContext';
@@ -63,7 +64,9 @@ export default function PaymentScreen() {
   const [method, setMethod] = useState<PayMethod>(route.params?.method ?? 'online');
   const [unconfirmed, setUnconfirmed] = useState('');
   /** True while Worldline has not confirmed capture or decline — not a failure. */
-  const [paymentPending, setPaymentPending] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(
+    () => route.params?.resumeVerification === true && !!route.params?.orderId,
+  );
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [openingResult, setOpeningResult] = useState(false);
   const [failTitle, setFailTitle] = useState('Payment failed');
@@ -80,7 +83,9 @@ export default function PaymentScreen() {
     const timer = setTimeout(() => setCheckoutMounted(false), 480);
     return () => clearTimeout(timer);
   }, [checkoutVisible]);
-  const [pendingVerifyOrderId, setPendingVerifyOrderId] = useState<string | null>(null);
+  const [pendingVerifyOrderId, setPendingVerifyOrderId] = useState<string | null>(() =>
+    route.params?.resumeVerification && route.params.orderId ? route.params.orderId : null,
+  );
   const [gatewayWatching, setGatewayWatching] = useState(false);
   const settlingRef = useRef(false);
   const watchAbortRef = useRef({ aborted: false });
@@ -183,14 +188,19 @@ export default function PaymentScreen() {
     [goToOrderPlaced, wallet],
   );
 
-  const leaveProcessingForFailed = React.useCallback((message: string, title = 'Payment failed') => {
-    setPaymentPending(false);
-    setPendingVerifyOrderId(null);
-    setGatewayWatching(false);
-    setOpeningResult(false);
-    setFailTitle(title);
-    setUnconfirmed(message);
-  }, []);
+  const leaveProcessingForFailed = React.useCallback(
+    (message: string, title = 'Payment failed') => {
+      const orderId = pendingVerifyOrderId || pendingGatewayOrderId || route.params?.orderId;
+      if (orderId) markPendingOnlinePaymentFailed(orderId);
+      setPaymentPending(false);
+      setPendingVerifyOrderId(null);
+      setGatewayWatching(false);
+      setOpeningResult(false);
+      setFailTitle(title);
+      setUnconfirmed(message);
+    },
+    [pendingVerifyOrderId, pendingGatewayOrderId, route.params?.orderId],
+  );
 
   /** Prefer order/status truth over re-entering the long completeGatewayPayment loop. */
   const exitIfAlreadyPaid = React.useCallback(
@@ -511,9 +521,11 @@ export default function PaymentScreen() {
         return;
       }
     }
-    const resumeOrderId = paying === 'online' ? route.params?.orderId : undefined;
-    const result = resumeOrderId
-      ? await payExistingOrder(resumeOrderId)
+    // Same unpaid order (Orders retry, or the attempt restored after splash).
+    // A fresh Paynimo session is only opened when the shopper taps Pay again.
+    const existingOrderId = paying === 'online' ? route.params?.orderId : undefined;
+    const result = existingOrderId
+      ? await payExistingOrder(existingOrderId)
       : await placeOrder(paying, route.params?.receiver);
     if (result.success && result.order && !result.needsGateway) {
       setUnconfirmed('');
