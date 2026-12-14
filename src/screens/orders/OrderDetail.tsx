@@ -179,6 +179,10 @@ export default function OrderDetail() {
             <Text style={styles.billLabel}>Delivery fee</Text>
             <Text style={styles.billValue}>{order.deliveryFee === 0 ? 'FREE' : formatCurrency(order.deliveryFee)}</Text>
           </View>
+          <View style={styles.billRow}>
+            <Text style={styles.billLabel}>Handling fee</Text>
+            <Text style={styles.billValue}>{formatCurrency(order.handlingCharge ?? 0)}</Text>
+          </View>
           {order.tip > 0 ? (
             <View style={styles.billRow}>
               <Text style={styles.billLabel}>Tip</Text>

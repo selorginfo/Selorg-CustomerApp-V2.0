@@ -47,9 +47,7 @@ export default function BillSummaryCard() {
         value={deliveryFee === 0 ? 'FREE' : formatCurrency(deliveryFee)}
         valueColor={deliveryFee === 0 ? colors.primary : colors.text}
       />
-      {handlingCharge > 0 ? (
-        <Row label="Handling charge" value={formatCurrency(handlingCharge)} />
-      ) : null}
+      <Row label="Handling fee" value={formatCurrency(handlingCharge)} />
       {taxShown > 0 ? <Row label="GST & taxes" value={formatCurrency(taxShown)} /> : null}
       {tip > 0 ? <Row label="Delivery tip" value={formatCurrency(tip)} /> : null}
       <View style={styles.totalWrap}>

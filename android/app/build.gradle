@@ -82,7 +82,7 @@ android {
         applicationId "com.selorg.com"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 11
+        versionCode 12
         versionName "2.1.2"
         // Release denies cleartext. The debug build type overrides this.
         manifestPlaceholders = [

@@ -92,6 +92,8 @@ export interface Order {
   itemTotal: number;
   discount: number;
   deliveryFee: number;
+  handlingCharge?: number;
+  tax?: number;
   tip: number;
   totalBill: number;
   addressId: string;

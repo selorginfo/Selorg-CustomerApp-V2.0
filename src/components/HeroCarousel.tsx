@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -34,10 +35,23 @@ interface Props {
   /** ms between automatic advances; paused while the user is dragging. */
   intervalMs?: number;
   testID?: string;
+  /** Home is the focused screen. Leaving it stops the player. */
+  screenActive?: boolean;
+  /** Hero is inside the visible viewport. Scrolling past pauses and mutes it. */
+  inView?: boolean;
 }
 
 /** Paged hero banner carousel with dots; auto-advances unless reduce-motion is on. */
-export default function HeroCarousel({ slides, width, height, onPress, intervalMs = 4000, testID }: Props) {
+export default function HeroCarousel({
+  slides,
+  width,
+  height,
+  onPress,
+  intervalMs = 4000,
+  testID,
+  screenActive = true,
+  inView = true,
+}: Props) {
   const reduceMotion = useReduceMotion();
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(0);
@@ -91,6 +105,8 @@ export default function HeroCarousel({ slides, width, height, onPress, intervalM
             width={width}
             height={height}
             active={i === index}
+            screenActive={screenActive}
+            inView={inView}
             reduceMotion={reduceMotion}
             label={`Banner ${i + 1} of ${count}`}
             onPress={() => onPress(i)}
@@ -113,6 +129,8 @@ function HeroFrame({
   width,
   height,
   active,
+  screenActive,
+  inView,
   reduceMotion,
   label,
   onPress,
@@ -121,6 +139,8 @@ function HeroFrame({
   width: number;
   height: number;
   active: boolean;
+  screenActive: boolean;
+  inView: boolean;
   reduceMotion: boolean;
   label: string;
   onPress: () => void;
@@ -130,12 +150,14 @@ function HeroFrame({
 
   if (videoUri) {
     return (
-      <View style={{ width, height, backgroundColor: '#000' }}>
+      <View style={[{ width, height }, styles.videoFill]}>
         <HeroVideo
           uri={videoUri}
           poster={slide.poster}
           playback={slide.playback}
           active={active}
+          screenActive={screenActive}
+          inView={inView}
           reduceMotion={reduceMotion}
         />
       </View>
@@ -161,17 +183,35 @@ function HeroFrame({
   );
 }
 
+function stopPlayer(player: VideoRef | null | undefined) {
+  if (!player) return;
+  try {
+    player.pause();
+  } catch {
+    /* native player may already be torn down */
+  }
+  try {
+    player.seek(0);
+  } catch {
+    /* ignore */
+  }
+}
+
 function HeroVideo({
   uri,
   poster,
   playback,
   active,
+  screenActive,
+  inView,
   reduceMotion,
 }: {
   uri: string;
   poster?: string;
   playback?: VideoPlayback;
   active: boolean;
+  screenActive: boolean;
+  inView: boolean;
   reduceMotion: boolean;
 }) {
   const mode = playback?.mode ?? 'click';
@@ -183,11 +223,60 @@ function HeroVideo({
   const [started, setStarted] = useState(canAutoplay);
   const [ended, setEnded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const playing = active && started && !ended;
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  /**
+   * Keep the native player mounted while Home is focused and this slide is
+   * current, even when scrolled away or backgrounded. Unmounting before pause
+   * was leaving Android audio running. Destroy only after leaving Home / the
+   * slide, and only after pause+seek have run against a live ref.
+   */
+  const wantMount = screenActive && active && !failed;
+  const [mountPlayer, setMountPlayer] = useState(wantMount);
+  const audible = screenActive && inView && appActive && active;
+  const playing = audible && started && !ended;
 
   useEffect(() => {
-    if (canAutoplay && active) setStarted(true);
-  }, [canAutoplay, active]);
+    const sub = AppState.addEventListener('change', next => {
+      const foreground = next === 'active';
+      setAppActive(foreground);
+      if (!foreground) {
+        stopPlayer(videoRef.current);
+        setSilent(true);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (wantMount) {
+      setMountPlayer(true);
+      return undefined;
+    }
+    stopPlayer(videoRef.current);
+    setSilent(true);
+    const t = setTimeout(() => setMountPlayer(false), 0);
+    return () => clearTimeout(t);
+  }, [wantMount]);
+
+  useEffect(() => {
+    if (!audible) {
+      stopPlayer(videoRef.current);
+      setSilent(true);
+      return;
+    }
+    if (canAutoplay) {
+      setStarted(true);
+      setEnded(false);
+      setSilent(savedMuted);
+    }
+  }, [audible, canAutoplay, savedMuted]);
+
+  useEffect(() => {
+    const ref = videoRef;
+    return () => {
+      stopPlayer(ref.current);
+    };
+  }, []);
 
   const togglePlay = () => {
     if (ended) {
@@ -199,7 +288,7 @@ function HeroVideo({
     setStarted(value => !value);
   };
 
-  if (failed) {
+  if (!mountPlayer) {
     if (poster) return <Image source={{ uri: poster }} style={styles.videoFill} resizeMode="contain" />;
     return <View style={styles.videoFill} />;
   }
@@ -213,7 +302,7 @@ function HeroVideo({
         resizeMode="contain"
         viewType={ViewType.TEXTURE}
         repeat={loop}
-        muted={silent}
+        muted={silent || !playing}
         paused={!playing}
         controls={false}
         poster={poster ? { source: { uri: poster }, resizeMode: 'contain' } : undefined}

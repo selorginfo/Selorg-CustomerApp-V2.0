@@ -9,6 +9,7 @@ import { legalApi } from '../../services/legal.service';
 import { richTextToBlocks, type TextBlock } from '../../utils/richText';
 import { getErrorCode, getErrorMessage } from '../../utils/apiError';
 import type { RootStackParamList } from '../../navigation/types';
+import { openLegalPage } from '../../constants/legal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -118,7 +119,7 @@ export default function PolicyScreen() {
           </View>
           {/* Both documents stay one tap apart. */}
           <Pressable
-            onPress={() => navigation.replace('Legal', { type: isTerms ? 'privacy' : 'terms' })}
+            onPress={() => { void openLegalPage(isTerms ? 'privacy' : 'terms'); }}
             style={styles.otherDoc}
             accessibilityRole="link"
             testID="legal-other-doc"

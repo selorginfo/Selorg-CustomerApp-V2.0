@@ -8,7 +8,7 @@ import React, {
   useState,
   ReactNode,
 } from 'react';
-import { Storage, setUnauthorizedHandler, authApi } from '../services';
+import { Storage, setUnauthorizedHandler, authApi, ensureCustomerSession } from '../services';
 import { closeCustomerSocket } from '../services/realtime.service';
 import type { OtpChannel } from '../services/auth.service';
 import { getErrorCode, getErrorMessage } from '../utils/apiError';
@@ -136,9 +136,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const refreshProfile = useCallback(async () => {
+    const restored = await ensureCustomerSession();
+    if (restored === 'rejected' || restored === 'anonymous') {
+      setUser(null);
+      return;
+    }
     const token = Storage.getItem('accessToken');
     if (!token) {
-      setUser(null);
+      const raw = Storage.getItem('userData');
+      if (raw) {
+        try {
+          setUser(JSON.parse(raw) as AppUser);
+          setIsGuest(false);
+        } catch {
+          setUser(null);
+        }
+      }
       return;
     }
     try {
@@ -162,7 +175,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
         await Storage.hydrate();
         const token = Storage.getItem('accessToken');
-        if (token) {
+        const refresh = Storage.getItem('refreshToken');
+        // A refresh cookie/token alone is still a live session — the access JWT
+        // may have expired overnight. Skipping this left users on Login next day.
+        if (token || refresh) {
           await refreshProfile();
           // An account with no name never finished Profile Setup.
           const raw = Storage.getItem('userData');
@@ -316,6 +332,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
 
         Storage.setItem('accessToken', res.accessToken);
+        if (res.refreshToken) Storage.setItem('refreshToken', res.refreshToken);
         mmkvStorage.removeItem('isGuest');
         try {
           // Lets a relaunch before Profile Setup is finished find the account.
@@ -418,10 +435,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(() => {
     const accessToken = Storage.getItem('accessToken');
+    const refreshToken = Storage.getItem('refreshToken') || undefined;
     // Remove the device push token while the access token is still valid, then revoke it.
     // clearAuth runs immediately below — both requests carry the captured bearer explicitly.
     unregisterPushToken(accessToken)
-      .then(() => (accessToken ? authApi.logout({ accessToken }) : undefined))
+      .then(() =>
+        accessToken || refreshToken
+          ? authApi.logout({ accessToken: accessToken || undefined, refreshToken })
+          : undefined,
+      )
       .catch(() => {});
     closeCustomerSocket();
     Storage.clearAuth();

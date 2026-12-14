@@ -10,7 +10,7 @@ import { ordersApi } from '../../services/orders.service';
 import type { OrderInvoice } from '../../services/orders.service';
 import { formatCurrency } from '../../utils/format';
 import { showToast } from '../../utils/toast';
-import { shareInvoicePdf } from '../../utils/invoicePdf';
+import { INVOICE_SELLER, shareInvoicePdf } from '../../utils/invoicePdf';
 import { RootStackParamList } from '../../navigation/types';
 
 const PAY_LABEL: Record<string, string> = {
@@ -116,7 +116,6 @@ export default function Invoice() {
         tax,
         tip: order.tip,
         total,
-        gstNote: invoice?.taxInfo?.gstNumber,
       });
       if (result.kind === 'saved') {
         showToast(`Saved to Downloads as ${result.fileName}`);
@@ -151,6 +150,12 @@ export default function Invoice() {
                 <Text style={styles.orderNo}>#{invoice?.invoiceNumber || order.orderNumber}</Text>
                 <Text style={styles.orderDate}>{placedDate}</Text>
               </View>
+            </View>
+
+            <View style={styles.billedTo}>
+              <Text style={styles.eyebrow}>SOLD BY</Text>
+              <Text style={styles.addrLabel}>{INVOICE_SELLER.legalName}</Text>
+              <Text style={styles.addrText}>{INVOICE_SELLER.address}</Text>
             </View>
 
             {address ? (
@@ -193,12 +198,10 @@ export default function Invoice() {
                 <Text style={styles.billLabel}>Delivery</Text>
                 <Text style={styles.billValue}>{order.deliveryFee === 0 ? 'FREE' : formatCurrency(order.deliveryFee)}</Text>
               </View>
-              {handlingCharge > 0 ? (
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>Handling charge</Text>
-                  <Text style={styles.billValue}>{formatCurrency(handlingCharge)}</Text>
-                </View>
-              ) : null}
+              <View style={styles.billRow}>
+                <Text style={styles.billLabel}>Handling fee</Text>
+                <Text style={styles.billValue}>{formatCurrency(handlingCharge)}</Text>
+              </View>
               {tax > 0 ? (
                 <View style={styles.billRow}>
                   <Text style={styles.billLabel}>GST & taxes</Text>

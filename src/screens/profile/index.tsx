@@ -20,6 +20,7 @@ import { useWallet } from '../../context/WalletContext';
 import { useNotifications } from '../../context/NotificationsContext';
 import type { RootStackParamList } from '../../navigation/types';
 import { normalizeApiAssetUrl } from '../../config/api';
+import { openLegalPage } from '../../constants/legal';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -78,8 +79,8 @@ export default function AccountScreen() {
     { icon: 'chat', label: 'Support', onPress: () => goGated('Support') },
     { icon: 'edit', label: 'Edit profile', onPress: () => goGated('EditProfile') },
     { icon: 'settings', label: 'Settings', onPress: () => goGated('Settings') },
-    { icon: 'file', label: 'Terms of service', onPress: () => navigation.navigate('Legal', { type: 'terms' }) },
-    { icon: 'shield', label: 'Privacy policy', onPress: () => navigation.navigate('Legal', { type: 'privacy' }) },
+    { icon: 'file', label: 'Terms of service', onPress: () => { void openLegalPage('terms'); } },
+    { icon: 'shield', label: 'Privacy policy', onPress: () => { void openLegalPage('privacy'); } },
   ];
 
   // Three quick-stat tiles from the design's account screen.

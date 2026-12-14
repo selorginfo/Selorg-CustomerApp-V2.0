@@ -1,7 +1,7 @@
 /**
  * API service layer barrel.
  */
-export { default as SelorgApi, setUnauthorizedHandler } from '../api';
+export { default as SelorgApi, setUnauthorizedHandler, ensureCustomerSession } from '../api';
 export { Storage } from '../api/storage';
 export { default as apiConfigs } from '../api/configs';
 export {

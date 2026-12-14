@@ -50,11 +50,26 @@ export function getCustomerSocket(): Socket | null {
     auth: { token },
     autoConnect: true,
     reconnection: true,
-    reconnectionAttempts: 10,
+    reconnectionAttempts: Infinity,
     reconnectionDelay: 2000,
     transports: ['websocket', 'polling'],
   });
   return socket;
+}
+
+/** Push a rotated access JWT into the live socket handshake. */
+export function updateCustomerSocketToken(token: string | null): void {
+  if (!token) {
+    closeCustomerSocket();
+    return;
+  }
+  if (!socket) return;
+  const previous = (socket.auth as { token?: string } | undefined)?.token;
+  socket.auth = { token } as any;
+  if (previous !== token) {
+    if (socket.connected) socket.disconnect();
+    socket.connect();
+  }
 }
 
 export function closeCustomerSocket(): void {

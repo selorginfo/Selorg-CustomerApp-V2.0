@@ -107,6 +107,8 @@ export function toLocalOrder(raw: ApiOrder): Order {
     itemTotal: Number(raw.itemTotal ?? raw.subtotal ?? 0),
     discount: Number(raw.discount || 0),
     deliveryFee: Number(raw.deliveryFee || 0),
+    handlingCharge: Number(raw.handlingCharge || 0),
+    tax: Number(raw.totalTax || raw.tax || 0),
     tip: Number(raw.deliveryTip || 0),
     totalBill: Number(raw.totalBill ?? raw.total ?? 0),
     addressId: String(raw.addressId || ''),

@@ -22,12 +22,96 @@ import { normalizeApiAssetUrl } from '../config/api';
 import { shouldRewriteAsset } from '../config/assetUrl';
 import { normalizeApiError } from '../utils/apiError';
 import { isNetworkFailure, reportNetworkFailure, reportNetworkSuccess } from '../utils/connectivity';
+import { updateCustomerSocketToken } from '../services/realtime.service';
+import { isAccessJwtExpired } from '../utils/accessJwt';
+
+export { isAccessJwtExpired } from '../utils/accessJwt';
 
 // Registered by App.tsx after the store is ready — avoids a circular import.
 let _onUnauthorized: (() => void) | null = null;
 export const setUnauthorizedHandler = (fn: () => void) => {
   _onUnauthorized = fn;
 };
+
+export type RefreshOutcome = 'ok' | 'rejected' | 'unavailable' | 'anonymous';
+
+const AUTH_NO_REFRESH = /\/auth\/(refresh|verify-otp|send-otp|resend-otp|logout)(?:\?|$)/;
+
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+function refreshFailureCode(body: any): string {
+  return String(body?.error?.appCode || body?.error?.code || body?.code || '');
+}
+
+/**
+ * Rotates the refresh token, or mints the first one from a still-valid access
+ * token. One call at a time. Network and 5xx failures do not clear the session.
+ */
+export function refreshCustomerSession(): Promise<RefreshOutcome> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = runCustomerRefresh().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+/**
+ * Bootstrap a legacy access-only session, restore one whose access JWT is gone,
+ * or rotate when the stored access JWT is already past exp.
+ */
+export async function ensureCustomerSession(): Promise<RefreshOutcome> {
+  const access = Storage.getItem('accessToken');
+  const refresh = Storage.getItem('refreshToken');
+  if (!access && !refresh) return 'anonymous';
+  if (access && refresh && !isAccessJwtExpired(access)) return 'ok';
+  return refreshCustomerSession();
+}
+
+async function runCustomerRefresh(): Promise<RefreshOutcome> {
+  const refreshToken = Storage.getItem('refreshToken');
+  const access = Storage.getItem('accessToken');
+  if (!refreshToken && !access) return 'anonymous';
+  const base = preferredHost || configs.API_HOST;
+  if (!base) return 'unavailable';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), configs.REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${base}/auth/refresh`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(!refreshToken && access ? { Authorization: `Bearer ${access}` } : {}),
+      },
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      signal: controller.signal,
+    });
+    const body = await response.json().catch(() => null);
+    if (response.status >= 500) return 'unavailable';
+    const data = body?.data || body;
+    if (!response.ok || !data?.accessToken || !data?.refreshToken) {
+      const code = refreshFailureCode(body);
+      if (response.status === 401 || response.status === 403 || code === 'REFRESH_TOKEN_INVALID' || code === 'AUTH_TOKEN_REVOKED') {
+        const stillAccess = Storage.getItem('accessToken');
+        const stillRefresh = Storage.getItem('refreshToken');
+        if (stillAccess === access && stillRefresh === refreshToken) {
+          Storage.clearAuth();
+          updateCustomerSocketToken(null);
+        }
+        return 'rejected';
+      }
+      return 'unavailable';
+    }
+    Storage.setItem('accessToken', data.accessToken);
+    Storage.setItem('refreshToken', data.refreshToken);
+    updateCustomerSocketToken(data.accessToken);
+    return 'ok';
+  } catch {
+    return 'unavailable';
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Error shaping
@@ -204,12 +288,23 @@ const performFetch = async (finalUrl: string, options: any, requestId: number) =
     }
     logResponse(requestId, response.status, finalUrl, errorBody);
 
-    if (response.status === 401) {
+    if (response.status === 401 && !options.skipAuthRefresh && !AUTH_NO_REFRESH.test(finalUrl)) {
       // A 401 for a token that login has already replaced must not sign the
       // new session out — that was dropping the wallet bearer right after OTP.
       const sent = String(headers.Authorization || '').replace(/^Bearer\s+/i, '').trim();
       const current = String(Storage.getItem('accessToken') || '').trim();
-      if (current && sent === current) _onUnauthorized?.();
+      if (!current || sent === current) {
+        const outcome = await refreshCustomerSession();
+        if (outcome === 'ok') {
+          return performFetch(finalUrl, { ...options, skipAuthRefresh: true }, requestId);
+        }
+        // Network and backend restarts keep the stored session. Only a
+        // rejected refresh (revoked or unknown) ends it.
+        if (outcome === 'rejected') {
+          const latest = String(Storage.getItem('accessToken') || '').trim();
+          if ((!latest || latest === sent) && current && sent === current) _onUnauthorized?.();
+        }
+      }
     }
 
     return Promise.reject(

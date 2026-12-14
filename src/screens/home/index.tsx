@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dimensions, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { gridItemPixelWidth, homeGridColumns } from '../../utils/responsiveLayout';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AnimatedIcon, Icon, ProductCard, Skeleton, SkeletonRow, StateView, useBottomNavHeight } from '../../components';
 import { colors, fontFamily, radii } from '../../theme';
@@ -97,6 +97,25 @@ export default function HomeScreen() {
   // up to the next whole pixel, so the row overflows and the last card wraps.
   const gridItemWidth = gridItemPixelWidth(screenW, homeCols, HOME_GRID_PAD, HOME_GRID_GAP);
   const navigation = useNavigation<Nav>();
+  const screenFocused = useIsFocused();
+  const heroRef = useRef<View>(null);
+  const [heroInView, setHeroInView] = useState(true);
+  const measureHero = useCallback(() => {
+    const node = heroRef.current;
+    if (!node || !screenFocused) {
+      setHeroInView(false);
+      return;
+    }
+    node.measureInWindow((_x, y, _w, height) => {
+      if (!height) {
+        setHeroInView(false);
+        return;
+      }
+      const windowH = Dimensions.get('window').height;
+      const visiblePx = Math.min(y + height, windowH) - Math.max(y, 0);
+      setHeroInView(visiblePx > height * 0.2);
+    });
+  }, [screenFocused]);
   const cart = useCart();
   const wishlist = useWishlist();
   const { activeOrder, refreshActiveOrder } = useOrders();
@@ -141,6 +160,10 @@ export default function HomeScreen() {
     // Back-in-stock alerts set from Product Detail (throttled).
     checkStockAlerts().catch(() => {});
   }, [load]);
+
+  useEffect(() => {
+    measureHero();
+  }, [measureHero, screenFocused, sections.length]);
 
   // Pull-to-refresh: keep the current content on screen while re-fetching.
   const onPullRefresh = useCallback(async () => {
@@ -310,9 +333,15 @@ export default function HomeScreen() {
     const videoHero = slides.some(s => s.video);
     const height = videoHero ? Math.round((width * 9) / 16) : 168;
     return (
-      <View style={[styles.heroCard, videoHero && styles.heroCardVideo, { height }]}>
+      <View
+        ref={heroRef}
+        onLayout={measureHero}
+        style={[styles.heroCard, videoHero && styles.heroCardVideo, { height }]}
+      >
         <HeroCarousel
           testID="home-hero-banner"
+          screenActive={screenFocused}
+          inView={heroInView}
           slides={slides.map(s => ({
             key: s.key,
             uri: s.uri,
@@ -538,6 +567,8 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: navH }]}
         showsVerticalScrollIndicator={false}
+        onScroll={measureHero}
+        scrollEventThrottle={32}
         nestedScrollEnabled
         directionalLockEnabled
         keyboardShouldPersistTaps="handled"

@@ -23,10 +23,14 @@ export interface InvoicePdfInput {
   tax?: number;
   tip: number;
   total: number;
-  gstNote?: string;
 }
 
 const money = (n: number) => `Rs. ${Number(n || 0).toFixed(2)}`;
+
+export const INVOICE_SELLER = {
+  legalName: 'SELORG TECHNOLOGIES PRIVATE LIMITED',
+  address: '1st Floor, No. 63, Lattice Bridge Road, Adyar, Chennai, Tamil Nadu – 600020',
+};
 
 /** Escape values before they reach the PDF template. */
 function esc(value: string): string {
@@ -73,7 +77,12 @@ function buildHtml(data: InvoicePdfInput): string {
   .foot { margin-top: 26px; font-size: 10px; color: #777; border-top: 1px solid #eee; padding-top: 10px; }
 </style></head><body>
   <div class="top">
-    <div><div class="brand">Selorg</div><div class="sub">Tax Invoice</div></div>
+    <div>
+      <div class="brand">Selorg</div>
+      <div class="sub">Tax Invoice</div>
+      <div class="sub" style="margin-top:6px;max-width:280px;">${esc(INVOICE_SELLER.legalName)}</div>
+      <div class="sub" style="max-width:280px;">${esc(INVOICE_SELLER.address)}</div>
+    </div>
     <div class="right"><div><strong>#${esc(data.invoiceNumber)}</strong></div><div class="sub">${esc(data.placedDate)}</div></div>
   </div>
 
@@ -96,7 +105,7 @@ function buildHtml(data: InvoicePdfInput): string {
     ${line('Item total', money(data.subtotal))}
     ${data.discount > 0 ? line('Discount', `- ${money(data.discount)}`) : ''}
     ${line('Delivery', data.deliveryFee === 0 ? 'FREE' : money(data.deliveryFee))}
-    ${data.handlingCharge ? line('Handling charge', money(data.handlingCharge)) : ''}
+    ${line('Handling fee', money(data.handlingCharge || 0))}
     ${data.tax ? line('GST & taxes', money(data.tax)) : ''}
     ${data.tip > 0 ? line('Tip', money(data.tip)) : ''}
     ${line('Total paid', money(data.total), true)}
@@ -104,7 +113,6 @@ function buildHtml(data: InvoicePdfInput): string {
 
   <div class="foot">
     <div>Order #${esc(data.orderNumber)} &middot; Payment: ${esc(data.paymentLabel)}</div>
-    ${data.gstNote ? `<div>${esc(data.gstNote)}</div>` : ''}
   </div>
 </body></html>`;
 }
