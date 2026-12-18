@@ -1,10 +1,13 @@
 package com.selorg.com
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
@@ -16,6 +19,7 @@ import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
 class MainActivity : ReactActivity() {
   private var inputRebound = false
   private var lastOverlaySweep = 0L
+  private var leftBootTheme = false
 
   override fun getMainComponentName(): String = "Selorg"
 
@@ -24,8 +28,29 @@ class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
-    super.onCreate(null)
+    // Keep the real saved instance. Passing null made Paynimo/UPI relaunches
+    // remount React on Splash.
+    super.onCreate(savedInstanceState)
+    // BootTheme paints the green SELORG logo for cold start only. Leave it
+    // immediately so pausing for Paynimo cannot flash that splash again.
+    leaveBootSplash()
     window.decorView.viewTreeObserver.addOnGlobalLayoutListener { sweepDebugOverlay() }
+  }
+
+  /**
+   * Manifest starts MainActivity on BootTheme (green logo). After the window
+   * exists, switch to AppTheme + a plain white background. Opening
+   * WLCheckoutActivity pauses this activity; Android then shows
+   * windowBackground for a frame — that must not be the branded splash.
+   */
+  private fun leaveBootSplash() {
+    if (leftBootTheme) return
+    leftBootTheme = true
+    setTheme(R.style.AppTheme)
+    window.setBackgroundDrawable(ColorDrawable(Color.WHITE))
+    window.statusBarColor = Color.WHITE
+    window.navigationBarColor = Color.WHITE
+    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
   }
 
   override fun onResume() {

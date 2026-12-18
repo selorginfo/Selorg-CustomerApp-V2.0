@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { NavigationContainer, type PartialState, type NavigationState } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MainTabNavigator from './MainTabNavigator';
 import { navigationRef, consumePendingNavigation } from '../utils/navigationRef';
@@ -50,6 +50,8 @@ import LegalScreen from '../screens/profile/policy';
 import WishlistScreen from '../screens/profile/yourWishlist';
 
 import NoInternetScreen from '../screens/common/NoInternet';
+import { mmkvStorage } from '../lib/storage';
+import { paymentColdStart, readPendingOnlinePayment } from '../utils/pendingOnlinePayment';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -63,8 +65,36 @@ function showNoInternet() {
   navigationRef.navigate('NoInternet' as never);
 }
 
+function hasCustomerSession(): boolean {
+  return Boolean(
+    mmkvStorage.getItem('accessToken') ||
+      mmkvStorage.getItem('refreshToken') ||
+      mmkvStorage.getItem('userId'),
+  );
+}
+
 export default function RootNavigator() {
   const prevRoute = useRef<string | undefined>(undefined);
+  // Read once. A Pay Online relaunch must not mount Splash at all.
+  const [paymentLaunch] = useState(() => paymentColdStart(readPendingOnlinePayment(), hasCustomerSession()));
+  const initialState = useMemo<PartialState<NavigationState> | undefined>(() => {
+    if (!paymentLaunch) return undefined;
+    return {
+      index: 1,
+      routes: [
+        { name: 'Main' },
+        {
+          name: 'Payment',
+          params: {
+            method: 'online' as const,
+            orderId: paymentLaunch.orderId,
+            reopenGateway: paymentLaunch.reopenGateway || undefined,
+            resumeVerification: paymentLaunch.resumeVerification || undefined,
+          },
+        },
+      ],
+    };
+  }, [paymentLaunch]);
 
   useEffect(() => {
     setTimeout(() => consumePendingNavigation(), 300);
@@ -86,6 +116,7 @@ export default function RootNavigator() {
   return (
     <NavigationContainer
       ref={navigationRef}
+      initialState={initialState}
       onReady={() => consumePendingNavigation()}
       onStateChange={() => {
         const name = currentRouteName();

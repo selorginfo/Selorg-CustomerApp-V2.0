@@ -2,6 +2,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { AppState, NativeModules } from 'react-native';
 import WorldlineNativeCheckout, {
+  SDK_OPEN_PAINT_MS,
   SDK_OPEN_TIMEOUT_MS,
   SDK_RESULT_GRACE_MS,
 } from '../src/components/WorldlineNativeCheckout';
@@ -53,6 +54,8 @@ async function render(overrides: Partial<Props> = {}) {
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(<WorldlineNativeCheckout {...props} />);
   });
+  // Production delays SDK open so the Modal can paint.
+  await act(() => jest.advanceTimersByTime(SDK_OPEN_PAINT_MS));
   return { tree, props, onComplete, onCancel };
 }
 
@@ -150,6 +153,7 @@ describe('Paynimo native checkout', () => {
     await ReactTestRenderer.act(async () => {
       tree.update(<WorldlineNativeCheckout {...props} visible />);
     });
+    await act(() => jest.advanceTimersByTime(SDK_OPEN_PAINT_MS));
     expect(open).toHaveBeenCalledTimes(2);
   });
 });

@@ -79,8 +79,8 @@ export default function AccountScreen() {
     { icon: 'chat', label: 'Support', onPress: () => goGated('Support') },
     { icon: 'edit', label: 'Edit profile', onPress: () => goGated('EditProfile') },
     { icon: 'settings', label: 'Settings', onPress: () => goGated('Settings') },
-    { icon: 'file', label: 'Terms of service', onPress: () => { void openLegalPage('terms'); } },
-    { icon: 'shield', label: 'Privacy policy', onPress: () => { void openLegalPage('privacy'); } },
+    { icon: 'file', label: 'Terms of Service', onPress: () => { void openLegalPage('terms'); } },
+    { icon: 'shield', label: 'Privacy Policy', onPress: () => { void openLegalPage('privacy'); } },
   ];
 
   // Three quick-stat tiles from the design's account screen.

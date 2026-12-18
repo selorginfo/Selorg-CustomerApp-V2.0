@@ -201,7 +201,7 @@ function paymentMethodType(method: PayMethod): PaymentMethodType {
 export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const cart = useCart();
   const { selectedAddressId } = useAddress();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const userId = user?.id || '';
   const accountRef = useRef(userId);
 
@@ -271,6 +271,10 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Drop the previous account's orders immediately, then load. Responses that
   // arrive after another login are ignored.
   useEffect(() => {
+    // userId is empty while the session is still loading. That is not a logout.
+    // Clearing here deleted the open Pay Online attempt and the recreated
+    // activity had nothing to resume, so it sat on Splash.
+    if (authLoading) return;
     accountRef.current = userId;
     placeIdempotencyKeyRef.current = null;
     placeSignatureRef.current = null;
@@ -289,7 +293,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       return;
     }
     // Cold start after Pay Online destroyed this activity. Keep the same order
-    // id so Splash can verify it and a retry cannot create a second order.
+    // id so the payment screen can reopen that txn instead of creating another.
     const pending = readPendingOnlinePayment();
     unpaidOnlineOrderRef.current = pending
       ? { id: pending.orderId, signature: pending.signature }
@@ -298,10 +302,17 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setPendingGatewayOrderId(pending.orderId);
       setPendingGatewayTxnId(pending.txnId);
     }
+    // The payment screen may already be opening Paynimo, or showing its result.
+    // Resetting to idle here put the shopper back on a blank payment start.
+    if (payStateRef.current !== 'idle') {
+      loadOrders();
+      refreshActiveOrder();
+      return;
+    }
     setPayState('idle');
     loadOrders();
     refreshActiveOrder();
-  }, [userId, loadOrders, refreshActiveOrder]);
+  }, [authLoading, userId, loadOrders, refreshActiveOrder, setPayState]);
 
   const clearGatewayUi = useCallback(() => {
     setGatewaySessionPayload(null);
@@ -362,7 +373,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         placeIdempotencyKeyRef.current = null;
       }
     },
-    [clearGatewayUi],
+    [clearGatewayUi, setPayState],
   );
 
   const placeOrder = useCallback(
@@ -709,7 +720,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return { success: false, message: msg };
       }
     },
-    [cart, selectedAddressId, pendingGatewayTxnId, clearGatewayUi],
+    [cart, selectedAddressId, pendingGatewayTxnId, clearGatewayUi, setPayState],
   );
 
   const payExistingOrder = useCallback(
@@ -774,7 +785,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return { success: false, message: msg };
       }
     },
-    [],
+    [setPayState],
   );
 
   const finishPaidLocally = useCallback(
@@ -991,7 +1002,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         };
       }
     },
-    [cart, confirmPaidOrderIfReady, finishPaidLocally, orderLooksCaptured, pendingGatewayTxnId],
+    [confirmPaidOrderIfReady, finishPaidLocally, orderLooksCaptured, pendingGatewayTxnId, setPayState],
   );
 
   const cancelGatewayPayment = useCallback(
@@ -1061,7 +1072,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
       return action;
     },
-    [pendingGatewayOrderId, pendingGatewayTxnId],
+    [pendingGatewayOrderId, pendingGatewayTxnId, setPayState],
   );
 
   const retryPayment = useCallback(() => {
@@ -1071,7 +1082,7 @@ export const OrdersProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     // Drop the WebView / session UI. Keep unpaidOnlineOrderRef so an online
     // retry can reuse the same order; COD/wallet clear that ref in placeOrder.
     clearGatewayUi();
-  }, [clearGatewayUi]);
+  }, [clearGatewayUi, setPayState]);
 
   const canCancel = useCallback((order: Order) => ['pending', 'confirmed'].includes(order.status), []);
 

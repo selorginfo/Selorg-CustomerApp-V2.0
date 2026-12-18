@@ -16,6 +16,8 @@ import type { WorldlineCheckoutProps } from './WorldlineCheckoutWebView';
 export const SDK_RESULT_GRACE_MS = 4000;
 /** Paynimo's activity never appeared. Let the shopper leave. */
 export const SDK_OPEN_TIMEOUT_MS = 8000;
+/** Let the white Modal paint before Paynimo covers MainActivity. */
+export const SDK_OPEN_PAINT_MS = 48;
 
 type Phase = 'opening' | 'waiting' | 'confirming';
 
@@ -98,19 +100,26 @@ export default function WorldlineNativeCheckout({
       payload,
       latest.current.openAllPaymentModes ? { paymentMode: 'all' } : undefined,
     );
-    try {
-      if (!openWorldlineSdk(options, res => handleResult(res), err => handleResult(err))) {
-        cancel('Secure payment is not available on this device');
+    // Wait until the white "Opening secure payment…" Modal has painted.
+    // Opening Paynimo in the same frame leaves MainActivity's window on screen
+    // for a beat — that used to be the green BootTheme splash.
+    const paintTimer = setTimeout(() => {
+      if (settled || detached) return;
+      try {
+        if (!openWorldlineSdk(options, res => handleResult(res), err => handleResult(err))) {
+          cancel('Secure payment is not available on this device');
+        }
+      } catch {
+        cancel('Could not open secure payment');
       }
-    } catch {
-      cancel('Could not open secure payment');
-    }
+    }, SDK_OPEN_PAINT_MS);
 
     return () => {
       detached = true;
       appState.remove();
       stopGrace();
       clearTimeout(openTimer);
+      clearTimeout(paintTimer);
       closeRef.current = () => {};
     };
   }, [visible, txnId]);

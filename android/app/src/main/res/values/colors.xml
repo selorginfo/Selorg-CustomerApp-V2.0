@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_background">#034703</color>
+    <!-- After cold start, MainActivity uses this so Paynimo/UPI cannot flash the green logo. -->
+    <color name="app_window_background">#FFFFFF</color>
 </resources>

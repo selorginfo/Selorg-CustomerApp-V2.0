@@ -67,6 +67,10 @@ export default function PaymentScreen() {
   const [paymentPending, setPaymentPending] = useState(
     () => route.params?.resumeVerification === true && !!route.params?.orderId,
   );
+  // Relaunch while Paynimo was opening: show the gateway, not "Confirming payment".
+  const [reopeningGateway, setReopeningGateway] = useState(
+    () => route.params?.reopenGateway === true && !!route.params?.orderId,
+  );
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [openingResult, setOpeningResult] = useState(false);
   const [failTitle, setFailTitle] = useState('Payment failed');
@@ -109,6 +113,18 @@ export default function PaymentScreen() {
   const reloadWalletRef = useRef(wallet.reloadWallet);
   reloadWalletRef.current = wallet.reloadWallet;
   const resumeOrderId = route.params?.orderId;
+  const reopenStarted = useRef(false);
+
+  useEffect(() => {
+    if (!reopeningGateway || reopenStarted.current) return;
+    const orderId = route.params?.orderId;
+    if (!orderId) {
+      setReopeningGateway(false);
+      return;
+    }
+    reopenStarted.current = true;
+    void payExistingOrder(orderId).finally(() => setReopeningGateway(false));
+  }, [reopeningGateway, route.params?.orderId, payExistingOrder]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -362,6 +378,7 @@ export default function PaymentScreen() {
   const showVerifyingUi =
     method === 'online' &&
     !openingResult &&
+    !reopeningGateway &&
     (paymentPending || (payState === 'processing' && !checkoutMounted)) &&
     !!verifyingOrderId;
 

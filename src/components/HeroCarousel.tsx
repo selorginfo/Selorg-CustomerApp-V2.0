@@ -58,6 +58,11 @@ export default function HeroCarousel({
   const dragging = useRef(false);
   const count = slides.length;
   const hasVideo = slides.some(s => s.video);
+  // Single video hero: skip nested horizontal ScrollView. On Android that
+  // nesting recreates the TextureView surface mid-decode (log: "Discard frames
+  // from previous generation") and leaves a permanent black hole while
+  // ExoPlayer keeps running.
+  const singleVideo = count === 1 && Boolean(slides[0]?.video);
 
   useEffect(() => {
     if (index >= count) setIndex(0);
@@ -83,6 +88,25 @@ export default function HeroCarousel({
   };
 
   if (count === 0) return null;
+
+  if (singleVideo) {
+    const slide = slides[0]!;
+    return (
+      <View testID={testID} style={{ width, height }} collapsable={false}>
+        <HeroFrame
+          slide={slide}
+          width={width}
+          height={height}
+          active
+          screenActive={screenActive}
+          inView={inView}
+          reduceMotion={reduceMotion}
+          label="Banner 1 of 1"
+          onPress={() => onPress(0)}
+        />
+      </View>
+    );
+  }
 
   return (
     <View testID={testID}>
@@ -150,7 +174,7 @@ function HeroFrame({
 
   if (videoUri) {
     return (
-      <View style={[{ width, height }, styles.videoFill]}>
+      <View style={[{ width, height }, styles.videoFill]} collapsable={false}>
         <HeroVideo
           uri={videoUri}
           poster={slide.poster}
@@ -183,13 +207,25 @@ function HeroFrame({
   );
 }
 
-function stopPlayer(player: VideoRef | null | undefined) {
+/** Force silence without touching seek/surface — used on scroll-away and blur. */
+function silencePlayer(player: VideoRef | null | undefined) {
   if (!player) return;
   try {
-    player.pause();
+    player.setVolume(0);
   } catch {
     /* native player may already be torn down */
   }
+  try {
+    player.pause();
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Full stop before unmount (leave Home / slide change). */
+function stopPlayer(player: VideoRef | null | undefined) {
+  silencePlayer(player);
+  if (!player) return;
   try {
     player.seek(0);
   } catch {
@@ -197,6 +233,11 @@ function stopPlayer(player: VideoRef | null | undefined) {
   }
 }
 
+/**
+ * Rendering matches the last known-good commit (775e0a0): TextureView,
+ * contain, simple source. Lifecycle (focus / viewport / AppState) only
+ * drives paused + mute — it must not remount or gate on first-frame flags.
+ */
 function HeroVideo({
   uri,
   poster,
@@ -214,12 +255,14 @@ function HeroVideo({
   inView: boolean;
   reduceMotion: boolean;
 }) {
-  const mode = playback?.mode ?? 'click';
-  const savedMuted = Boolean(playback?.muted);
-  const loop = playback?.loop ?? false;
+  // CMS often omits videoPlayback on hero creatives. Default to autoplay so we
+  // do not sit paused behind a black TextureView shutter.
+  const mode = playback?.mode ?? 'autoplay';
+  const loop = playback?.loop ?? true;
+  const preferMuted = Boolean(playback?.muted);
   const canAutoplay = !reduceMotion && (mode === 'autoplay' || mode === 'hover');
   const videoRef = useRef<VideoRef>(null);
-  const [silent, setSilent] = useState(savedMuted);
+  const [silent, setSilent] = useState(preferMuted);
   const [started, setStarted] = useState(canAutoplay);
   const [ended, setEnded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -232,17 +275,17 @@ function HeroVideo({
    */
   const wantMount = screenActive && active && !failed;
   const [mountPlayer, setMountPlayer] = useState(wantMount);
-  const audible = screenActive && inView && appActive && active;
-  const playing = audible && started && !ended;
+  const shouldPlay = screenActive && inView && appActive && active;
+  const playing = shouldPlay && started && !ended;
+  // Audible only while the hero is actually playing on-screen. Off-screen /
+  // background / other tabs force silence so nothing leaks in the background.
+  const audible = playing && !silent;
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', next => {
       const foreground = next === 'active';
       setAppActive(foreground);
-      if (!foreground) {
-        stopPlayer(videoRef.current);
-        setSilent(true);
-      }
+      if (!foreground) silencePlayer(videoRef.current);
     });
     return () => sub.remove();
   }, []);
@@ -253,23 +296,27 @@ function HeroVideo({
       return undefined;
     }
     stopPlayer(videoRef.current);
-    setSilent(true);
     const t = setTimeout(() => setMountPlayer(false), 0);
     return () => clearTimeout(t);
   }, [wantMount]);
 
+  // Scroll away / leave focus: pause + mute only. Do not seek — seeking on
+  // every visibility flip races TextureView and can leave a black surface.
   useEffect(() => {
-    if (!audible) {
-      stopPlayer(videoRef.current);
-      setSilent(true);
+    if (!shouldPlay) {
+      silencePlayer(videoRef.current);
       return;
     }
     if (canAutoplay) {
       setStarted(true);
       setEnded(false);
-      setSilent(savedMuted);
     }
-  }, [audible, canAutoplay, savedMuted]);
+    try {
+      videoRef.current?.setVolume(silent ? 0 : 1);
+    } catch {
+      /* ignore */
+    }
+  }, [shouldPlay, canAutoplay, silent]);
 
   useEffect(() => {
     const ref = videoRef;
@@ -293,8 +340,17 @@ function HeroVideo({
     return <View style={styles.videoFill} />;
   }
 
+  if (failed) {
+    if (poster) return <Image source={{ uri: poster }} style={styles.videoFill} resizeMode="contain" />;
+    return <View style={styles.videoFill} />;
+  }
+
   return (
     <View style={styles.videoFill}>
+      {/* RN Video poster is unreliable on Android TextureView; keep a real still under the player. */}
+      {poster ? (
+        <Image source={{ uri: poster }} style={styles.posterUnder} resizeMode="contain" />
+      ) : null}
       <Video
         ref={videoRef}
         source={{ uri }}
@@ -302,7 +358,8 @@ function HeroVideo({
         resizeMode="contain"
         viewType={ViewType.TEXTURE}
         repeat={loop}
-        muted={silent || !playing}
+        muted={!audible}
+        volume={audible ? 1 : 0}
         paused={!playing}
         controls={false}
         poster={poster ? { source: { uri: poster }, resizeMode: 'contain' } : undefined}
@@ -312,12 +369,23 @@ function HeroVideo({
         ignoreSilentSwitch="ignore"
         mixWithOthers="mix"
         disableFocus
-        shutterColor="#000000"
+        shutterColor="transparent"
         pointerEvents="none"
+        onLoad={() => {
+          try {
+            // Effect syncs volume with silent/playing; seed unmuted when on-screen.
+            videoRef.current?.setVolume(shouldPlay && !silent ? 1 : 0);
+          } catch {
+            /* ignore */
+          }
+        }}
         onEnd={() => {
           if (!loop) setEnded(true);
         }}
-        onError={() => setFailed(true)}
+        onError={error => {
+          if (__DEV__) console.warn('[hero-video] onError', uri, error);
+          setFailed(true);
+        }}
       />
       <View style={styles.miniBar}>
         <Pressable
@@ -350,6 +418,11 @@ function HeroVideo({
 const styles = StyleSheet.create({
   image: { width: '100%', height: '100%' },
   videoFill: { width: '100%', height: '100%', backgroundColor: '#000' },
+  posterUnder: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
   miniBar: {
     position: 'absolute',
     right: 8,

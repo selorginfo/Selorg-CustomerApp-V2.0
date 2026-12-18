@@ -5,6 +5,7 @@ import {
   parsePendingOnlinePayment,
   readPendingOnlinePayment,
   savePendingOnlinePayment,
+  paymentColdStart,
   shouldResumePaymentAfterRelaunch,
 } from '../src/utils/pendingOnlinePayment';
 
@@ -61,6 +62,28 @@ describe('online payment survives the splash relaunch', () => {
 
     clearPendingOnlinePayment();
     expect(readPendingOnlinePayment()).toBeNull();
+  });
+
+  it('skips splash: reopen the same gateway, or verify a charge already at the bank', () => {
+    const open = {
+      orderId: 'ord-1',
+      txnId: 'txn-1',
+      signature: 'cart#online',
+      phase: 'awaiting_gateway' as const,
+      savedAt: NOW,
+    };
+    expect(paymentColdStart(open, false, NOW)).toBeNull();
+    expect(paymentColdStart(open, true, NOW)).toEqual({
+      orderId: 'ord-1',
+      reopenGateway: true,
+      resumeVerification: false,
+    });
+    expect(paymentColdStart({ ...open, phase: 'verifying' }, true, NOW)).toEqual({
+      orderId: 'ord-1',
+      reopenGateway: false,
+      resumeVerification: true,
+    });
+    expect(paymentColdStart({ ...open, phase: 'failed' }, true, NOW)).toBeNull();
   });
 
   it('does not mark a different order failed', () => {

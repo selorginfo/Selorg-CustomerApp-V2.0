@@ -25,6 +25,31 @@ export function shouldResumePaymentAfterRelaunch(
   return now - pending.savedAt <= PENDING_PAYMENT_RESUME_MS;
 }
 
+/**
+ * Where a recreated activity should land. Splash is only for a real launch.
+ * `reopenGateway` reuses the same unpaid order (the server keeps the open txn).
+ * `resumeVerification` is a charge that may already be at the bank — do not open another session.
+ */
+export interface PaymentColdStart {
+  orderId: string;
+  reopenGateway: boolean;
+  resumeVerification: boolean;
+}
+
+export function paymentColdStart(
+  pending: PendingOnlinePayment | null | undefined,
+  hasCustomerSession: boolean,
+  now = Date.now(),
+): PaymentColdStart | null {
+  if (!hasCustomerSession || !shouldResumePaymentAfterRelaunch(pending, now)) return null;
+  const verify = pending.phase === 'verifying';
+  return {
+    orderId: pending.orderId,
+    reopenGateway: !verify,
+    resumeVerification: verify,
+  };
+}
+
 export function parsePendingOnlinePayment(raw: string | null | undefined): PendingOnlinePayment | null {
   if (!raw) return null;
   try {

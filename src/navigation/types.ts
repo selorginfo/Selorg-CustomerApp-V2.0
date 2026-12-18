@@ -38,10 +38,15 @@ export type RootStackParamList = {
         /** Pay this unpaid online order instead of creating another one. */
         orderId?: string;
         /**
-         * Activity was recreated during Pay Online. Verify the existing order.
-         * Do not open the gateway again.
+         * Activity was recreated after the bank may already have the charge.
+         * Verify this order. Do not open another gateway session.
          */
         resumeVerification?: boolean;
+        /**
+         * Activity was recreated while Paynimo was opening. Open the gateway
+         * for this same order. Do not create another order.
+         */
+        reopenGateway?: boolean;
       }
     | undefined;
   OrderPlaced: {

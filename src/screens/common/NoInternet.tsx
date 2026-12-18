@@ -7,10 +7,7 @@ import { colors, fontFamily, spacing } from '../../theme';
 import type { RootStackParamList } from '../../navigation/types';
 import { probeConnectivity } from '../../utils/connectivity';
 import { showToast } from '../../utils/toast';
-import {
-  readPendingOnlinePayment,
-  shouldResumePaymentAfterRelaunch,
-} from '../../utils/pendingOnlinePayment';
+import { paymentColdStart, readPendingOnlinePayment } from '../../utils/pendingOnlinePayment';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -32,14 +29,19 @@ export default function NoInternetScreen() {
       navigation.goBack();
       return;
     }
-    const pending = readPendingOnlinePayment();
-    if (shouldResumePaymentAfterRelaunch(pending)) {
+    const paymentLaunch = paymentColdStart(readPendingOnlinePayment(), true);
+    if (paymentLaunch) {
       navigation.reset({
         index: 0,
         routes: [
           {
             name: 'Payment',
-            params: { method: 'online', orderId: pending.orderId, resumeVerification: true },
+            params: {
+              method: 'online',
+              orderId: paymentLaunch.orderId,
+              reopenGateway: paymentLaunch.reopenGateway || undefined,
+              resumeVerification: paymentLaunch.resumeVerification || undefined,
+            },
           },
         ],
       });

@@ -39,4 +39,21 @@ describe('banner video urls', () => {
     });
     expect(normalizeVideoPlayback({ mode: 'bogus' })).toBeUndefined();
   });
+
+  it('treats an mp4 hero creative as video even when CMS asks for unmuted autoplay', () => {
+    const creative = bannerCreativeVideo({
+      imageUrl: 'https://cdn.example/hero.mp4',
+      videoUrl: 'https://cdn.example/hero.mp4',
+    });
+    expect(creative).toBe('https://cdn.example/hero.mp4');
+    const playback = normalizeVideoPlayback({
+      mode: 'autoplay',
+      muted: false,
+      loop: true,
+      controls: false,
+    });
+    expect(playback?.mode).toBe('autoplay');
+    expect(playback?.muted).toBe(false);
+    // HeroCarousel plays with audio when on-screen; mute/pause when off-screen.
+  });
 });

@@ -103,16 +103,17 @@ export default function HomeScreen() {
   const measureHero = useCallback(() => {
     const node = heroRef.current;
     if (!node || !screenFocused) {
-      setHeroInView(false);
+      // Leaving Home must stop hero playback immediately (no background audio).
+      if (!screenFocused) setHeroInView(false);
       return;
     }
     node.measureInWindow((_x, y, _w, height) => {
-      if (!height) {
-        setHeroInView(false);
-        return;
-      }
+      // Layout can report 0 while TextureView attaches. Keep the previous
+      // in-view state instead of forcing a pause before the first frame.
+      if (!height) return;
       const windowH = Dimensions.get('window').height;
       const visiblePx = Math.min(y + height, windowH) - Math.max(y, 0);
+      // Pause as soon as most of the hero has left the viewport.
       setHeroInView(visiblePx > height * 0.2);
     });
   }, [screenFocused]);
@@ -162,6 +163,9 @@ export default function HomeScreen() {
   }, [load]);
 
   useEffect(() => {
+    // Leaving Home clears inView; when focus returns, assume visible until
+    // measureInWindow confirms (avoids a stuck paused/black hero on tab back).
+    if (screenFocused) setHeroInView(true);
     measureHero();
   }, [measureHero, screenFocused, sections.length]);
 
@@ -568,7 +572,9 @@ export default function HomeScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: navH }]}
         showsVerticalScrollIndicator={false}
         onScroll={measureHero}
-        scrollEventThrottle={32}
+        onScrollEndDrag={measureHero}
+        onMomentumScrollEnd={measureHero}
+        scrollEventThrottle={16}
         nestedScrollEnabled
         directionalLockEnabled
         keyboardShouldPersistTaps="handled"
